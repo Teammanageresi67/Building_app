@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>آنالیز فوتسال</title>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root { --bg:#eef2f7; --card:rgba(255,255,255,0.85); --text:#2c3e50; --primary:#3498db; --success:#27ae60; --danger:#e74c3c; --warning:#f39c12; --purple:#9b59b6; --border:rgba(255,255,255,0.6); --shadow:0 8px 32px rgba(0,0,0,0.08); }
+        body.dark { --bg:#1a1a2e; --card:rgba(40,40,60,0.85); --text:#e8e8f0; --border:rgba(255,255,255,0.1); }
+        body { font-family:'Vazirmatn',Tahoma,sans-serif; background:var(--bg); color:var(--text); padding:12px; max-width:750px; margin:auto; transition:background 0.3s,color 0.3s; min-height:100vh; }
+        .header { background:linear-gradient(135deg,#27ae60,#2ecc71); border-radius:18px; padding:15px; color:white; margin-bottom:12px; box-shadow:var(--shadow); position:relative; }
+        .header h1 { font-size:18px; position:relative; }
+        .header .stats { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+        .stat { background:rgba(255,255,255,0.2); border-radius:10px; padding:5px 8px; font-size:10px; flex:1; min-width:55px; text-align:center; }
+        .stat b { display:block; font-size:15px; }
+        .theme-btn { position:absolute; top:12px; left:12px; background:rgba(255,255,255,0.25); border:none; border-radius:50%; width:32px; height:32px; cursor:pointer; font-size:14px; z-index:2; }
+        .tabs { display:flex; gap:3px; margin-bottom:12px; background:var(--card); padding:4px; border-radius:14px; box-shadow:var(--shadow); overflow-x:auto; flex-wrap:nowrap; }
+        .tab { flex:0 0 auto; padding:7px 9px; background:transparent; border:none; border-radius:10px; cursor:pointer; font-family:inherit; font-size:10px; color:var(--text); transition:all 0.3s; white-space:nowrap; }
+        .tab.active { background:linear-gradient(135deg,#27ae60,#2ecc71); color:white; box-shadow:0 3px 10px rgba(39,174,96,0.3); }
+        .card { background:var(--card); border-radius:14px; padding:12px; margin:8px 0; box-shadow:var(--shadow); border:1px solid var(--border); }
+        .card h3 { font-size:14px; margin-bottom:8px; }
+        .board-wrap { position:relative; width:100%; aspect-ratio:2/3; background:#2d8a4e; border-radius:12px; overflow:hidden; touch-action:none; user-select:none; }
+        svg.field { width:100%; height:100%; display:block; position:absolute; top:0; left:0; }
+        #drawSvg { pointer-events:none; z-index:5; }
+        #drawSvg.drawing-active { pointer-events:auto; }
+        #pathSvg { pointer-events:none; z-index:6; }
+        #pathSvg.path-active { pointer-events:auto; }
+        .piece { position:absolute; width:9%; aspect-ratio:1; border-radius:50%; cursor:grab; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:11px; color:white; box-shadow:0 3px 8px rgba(0,0,0,0.4); border:2px solid rgba(255,255,255,0.7); touch-action:none; z-index:10; transition:left 0.3s,top 0.3s; background-size:cover; background-position:center; }
+        .piece.animating { transition:left 0.05s linear,top 0.05s linear; }
+        .piece:active { cursor:grabbing; }
+        .piece.green { background-color:#27ae60; }
+        .piece.red { background-color:#e74c3c; }
+        .piece.selected { box-shadow:0 0 0 3px #f1c40f,0 3px 8px rgba(0,0,0,0.4); }
+        .tools-bar { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:8px; justify-content:center; }
+        .tool-btn { background:var(--card); border:2px solid var(--border); border-radius:8px; padding:6px 8px; cursor:pointer; font-family:inherit; font-size:11px; transition:all 0.2s; min-width:40px; }
+        .tool-btn.active { background:linear-gradient(135deg,#3498db,#2980b9); color:white; border-color:#3498db; }
+        .tool-btn:active { transform:scale(0.93); }
+        .colors-bar { display:flex; gap:6px; justify-content:center; margin-bottom:8px; }
+        .color-dot { width:24px; height:24px; border-radius:50%; cursor:pointer; border:3px solid transparent; transition:border 0.2s; }
+        .color-dot.active { border-color:white; box-shadow:0 0 0 2px #3498db; }
+        .toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+        button.tool { flex:1; min-width:70px; padding:8px; border:none; border-radius:8px; cursor:pointer; font-family:inherit; font-weight:600; font-size:11px; transition:transform 0.2s; }
+        button.tool:active { transform:scale(0.96); }
+        .btn-green { background:linear-gradient(135deg,#27ae60,#2ecc71); color:white; }
+        .btn-blue { background:linear-gradient(135deg,#3498db,#2980b9); color:white; }
+        .btn-red { background:linear-gradient(135deg,#e74c3c,#c0392b); color:white; }
+        .btn-yellow { background:linear-gradient(135deg,#f39c12,#e67e22); color:white; }
+        .btn-purple { background:linear-gradient(135deg,#9b59b6,#8e44ad); color:white; }
+        .hint { font-size:11px; color:#888; text-align:center; margin-top:6px; }
+        .modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:100; justify-content:center; align-items:center; padding:15px; }
+        .modal.show { display:flex; }
+        .modal-content { background:var(--card); border-radius:18px; padding:15px; max-width:450px; width:100%; max-height:85vh; overflow-y:auto; }
+        .modal-content h2 { font-size:16px; margin-bottom:10px; text-align:center; }
+        .form-group { margin-bottom:8px; }
+        .form-group label { display:block; font-size:11px; color:#888; margin-bottom:3px; }
+        input, select, textarea { width:100%; padding:8px; border:1px solid var(--border); border-radius:8px; font-family:inherit; background:rgba(255,255,255,0.5); color:var(--text); font-size:12px; }
+        textarea { resize:vertical; min-height:50px; }
+        .close-btn { background:var(--danger); color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer; font-family:inherit; width:100%; margin-top:10px; }
+        .item-card { background:rgba(255,255,255,0.5); border-radius:10px; padding:10px; margin:6px 0; border-right:4px solid var(--success); position:relative; cursor:pointer; transition:transform 0.2s; }
+        .item-card:active { transform:scale(0.98); }
+        .item-card.player { border-right-color:#3498db; }
+        .item-card.staff { border-right-color:#9b59b6; }
+        .item-card.psych { border-right-color:#e67e22; }
+        .item-card.calendar { border-right-color:#27ae60; }
+        .item-card.film { border-right-color:#e74c3c; }
+        .item-card.goal { border-right-color:#2ecc71; }
+        .item-card.note { border-right-color:#16a085; }
+        .item-card.reminder { border-right-color:#e91e63; }
+        .item-card.gym { border-right-color:#34495e; }
+        .item-title { font-weight:700; font-size:13px; }
+        .item-meta { font-size:10px; color:#888; margin-top:3px; }
+        .del-btn { background:var(--danger); color:white; border:none; padding:3px 7px; border-radius:5px; cursor:pointer; font-size:10px; font-family:inherit; position:absolute; top:8px; left:8px; z-index:2; }
+        .add-btn { background:linear-gradient(135deg,#27ae60,#2ecc71); color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer; font-family:inherit; font-weight:600; width:100%; margin-bottom:8px; }
+        .avatar { width:45px; height:45px; border-radius:50%; object-fit:cover; border:2px solid #3498db; margin-left:8px; }
+        .avatar-placeholder { width:45px; height:45px; border-radius:50%; background:linear-gradient(135deg,#3498db,#2980b9); display:flex; align-items:center; justify-content:center; color:white; font-weight:700; font-size:16px; margin-left:8px; }
+        .row { display:flex; align-items:center; justify-content:space-between; }
+        .empty { text-align:center; color:#aaa; padding:15px; font-size:12px; }
+        .heatmap-btn { position:absolute; bottom:10px; left:10px; background:linear-gradient(135deg,#f39c12,#e67e22); color:white; border:none; border-radius:50%; width:40px; height:40px; cursor:pointer; font-size:18px; z-index:20; }
+        .heatmap-dot { position:absolute; width:20px; height:20px; border-radius:50%; transform:translate(-50%,-50%); background:rgba(231,76,60,0.7); box-shadow:0 0 10px rgba(231,76,60,0.8); cursor:pointer; z-index:15; border:2px solid white; }
+        .video-container { position:relative; width:100%; background:#000; border-radius:10px; overflow:hidden; }
+        .video-container video { width:100%; display:block; }
+        .filter-btn { background:var(--card); border:2px solid var(--border); border-radius:8px; padding:5px 8px; cursor:pointer; font-family:inherit; font-size:10px; transition:all 0.2s; }
+        .filter-btn.active { background:linear-gradient(135deg,#27ae60,#2ecc71); color:white; border-color:#27ae60; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <button class="theme-btn" onclick="toggleTheme()">🌙</button>
+        <h1>⚽ آنالیز فوتسال</h1>
+        <div class="stats">
+            <div class="stat"><b id="statPlayers">0</b>بازیکن</div>
+            <div class="stat"><b id="statTactics">0</b>تاکتیک</div>
+            <div class="stat"><b id="statExercises">0</b>تمرین</div>
+            <div class="stat"><b id="statVideos">0</b>فیلم</div>
+        </div>
+    </div>
+
+    <div class="tabs" id="tabsBar">
+        <button class="tab active" onclick="showTab('board', this)">⚽ تابلو</button>
+        <button class="tab" onclick="showTab('exercises', this)">🏋️ تمرین‌ها</button>
+        <button class="tab" onclick="showTab('players', this)">👥 بازیکنان</button>
+        <button class="tab" onclick="showTab('staff', this)">🧑‍🏫 کادر</button>
+        <button class="tab" onclick="showTab('psych', this)">🧠 روانشناسی</button>
+        <button class="tab" onclick="showTab('calendar', this)">📅 تقویم</button>
+        <button class="tab" onclick="showTab('films', this)">🎬 فیلم‌ها</button>
+        <button class="tab" onclick="showTab('goals', this)">🎯 هدف‌گذاری</button>
+        <button class="tab" onclick="showTab('notes', this)">📝 یادداشت</button>
+        <button class="tab" onclick="showTab('reminders', this)">🔔 یادآور</button>
+        <button class="tab" onclick="showTab('gym', this)">🏋️ بدنسازی</button>
+    </div>
+
+    <div id="boardTab">
+        <div class="card">
+            <div class="tools-bar">
+                <button class="tool-btn active" data-tool="move" onclick="selectTool('move', this)">✋</button>
+                <button class="tool-btn" data-tool="arrow" onclick="selectTool('arrow', this)">➡️</button>
+                <button class="tool-btn" data-tool="line" onclick="selectTool('line', this)">〰️</button>
+                <button class="tool-btn" data-tool="circle" onclick="selectTool('circle', this)">⭕</button>
+                <button class="tool-btn" data-tool="rect" onclick="selectTool('rect', this)">⬜</button>
+                <button class="tool-btn" data-tool="eraser" onclick="selectTool('eraser', this)">🧹</button>
+                <button class="tool-btn" data-tool="path" onclick="selectTool('path', this)">🎬</button>
+                <button class="tool-btn" data-tool="heat" onclick="selectTool('heat', this)">🔥</button>
+            </div>
+            <div class="colors-bar">
+                <div class="color-dot active" style="background:#fff;" onclick="selectColor('#fff', this)"></div>
+                <div class="color-dot" style="background:#f1c40f;" onclick="selectColor('#f1c40f', this)"></div>
+                <div class="color-dot" style="background:#e74c3c;" onclick="selectColor('#e74c3c', this)"></div>
+                <div class="color-dot" style="background:#3498db;" onclick="selectColor('#3498db', this)"></div>
+                <div class="color-dot" style="background:#2ecc71;" onclick="selectColor('#2ecc71', this)"></div>
+            </div>
+            <div class="board-wrap" id="board">
+                <svg class="field" viewBox="0 0 400 600" preserveAspectRatio="none">
+                    <rect x="0" y="0" width="400" height="600" fill="#2d8a4e"/>
+                    <rect x="30" y="30" width="340" height="540" fill="none" stroke="white" stroke-width="3"/>
+                    <line x1="30" y1="300" x2="370" y2="300" stroke="white" stroke-width="3"/>
+                    <circle cx="200" cy="300" r="50" fill="none" stroke="white" stroke-width="3"/>
+                    <circle cx="200" cy="300" r="4" fill="white"/>
+                    <rect x="120" y="30" width="160" height="80" fill="none" stroke="white" stroke-width="3"/>
+                    <rect x="160" y="15" width="80" height="15" fill="none" stroke="white" stroke-width="3"/>
+                    <rect x="120" y="490" width="160" height="80" fill="none" stroke="white" stroke-width="3"/>
+                    <rect x="160" y="570" width="80" height="15" fill="none" stroke="white" stroke-width="3"/>
+                    <circle cx="200" cy="130" r="4" fill="white"/>
+                    <circle cx="200" cy="470" r="4" fill="white"/>
+                    <path d="M 150 110 Q 200 150 250 110" fill="none" stroke="white" stroke-width="3"/>
+                    <path d="M 150 490 Q 200 450 250 490" fill="none" stroke="white" stroke-width="3"/>
+                </svg>
+                <svg class="field" id="drawSvg" viewBox="0 0 400 600" preserveAspectRatio="none"></svg>
+                <svg class="field" id="pathSvg" viewBox="0 0 400 600" preserveAspectRatio="none"></svg>
+                <div id="heatmapLayer" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:8;"></div>
+                <button class="heatmap-btn" onclick="toggleHeatmap()">🔥</button>
+            </div>
+            <div class="toolbar">
+                <button class="tool btn-yellow" onclick="playPaths()">▶️ پلی</button>
+                <button class="tool btn-red" onclick="stopPaths()">⏹️</button>
+                <button class="tool btn-blue" onclick="openTactics()">📋 تاکتیک</button>
+                <button class="tool btn-green" onclick="resetPositions()">🔄 ریست</button>
+                <button class="tool btn-purple" onclick="newBoard()">🆕 تخته جدید</button>
+                <button class="tool btn-blue" onclick="saveAll()">💾 ذخیره</button>
+            </div>
+            <div class="hint" id="hintText">مهره‌ها رو بکش و جابه‌جا کن</div>
+        </div>
+    </div>
+
+    <div id="exercisesTab" style="display:none;">
+        <div class="card">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;justify-content:center;">
+                <button class="filter-btn active" onclick="filterExercises('all', this)">همه</button>
+                <button class="filter-btn" onclick="filterExercises('warmup', this)">🔥 گرم</button>
+                <button class="filter-btn" onclick="filterExercises('pass', this)">🎯 پاس</button>
+                <button class="filter-btn" onclick="filterExercises('shot', this)">⚽ شوت</button>
+                <button class="filter-btn" onclick="filterExercises('defense', this)">🛡️ دفاع</button>
+                <button class="filter-btn" onclick="filterExercises('attack', this)">⚡ حمله</button>
+                <button class="filter-btn" onclick="filterExercises('goalkeeper', this)">🧤 دروازه‌بان</button>
+            </div>
+            <div class="form-group"><input id="exTitle" placeholder="عنوان تمرین"></div>
+            <div class="form-group"><textarea id="exDesc" placeholder="توضیح تمرین"></textarea></div>
+            <div style="display:flex;gap:6px;">
+                <div class="form-group" style="flex:1;"><input id="exDuration" type="number" placeholder="مدت (دقیقه)"></div>
+                <div class="form-group" style="flex:1;">
+                    <select id="exCategory">
+                        <option value="warmup">🔥 گرم کردن</option>
+                        <option value="pass">🎯 پاس</option>
+                        <option value="shot">⚽ شوت</option>
+                        <option value="defense">🛡️ دفاع</option>
+                        <option value="attack">⚡ حمله</option>
+                        <option value="goalkeeper">🧤 دروازه‌بان</option>
+                    </select>
+                </div>
+            </div>
+            <button class="add-btn" onclick="addExercise()">➕ افزودن تمرین</button>
+            <div id="exercisesList"></div>
+        </div>
+    </div>
+
+    <div id="playersTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openPlayerModal()">➕ افزودن بازیکن</button>
+            <div id="playersList"></div>
+        </div>
+    </div>
+
+    <div id="staffTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openStaffModal()">➕ افزودن کادر فنی</button>
+            <div id="staffList"></div>
+        </div>
+    </div>
+
+    <div id="psychTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openPsychModal()">➕ ثبت وضعیت روانی</button>
+            <div id="psychList"></div>
+        </div>
+    </div>
+
+    <div id="calendarTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openCalendarModal()">➕ افزودن رویداد</button>
+            <div id="calendarList"></div>
+        </div>
+    </div>
+
+    <div id="filmsTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openFilmModal()">➕ افزودن فیلم</button>
+            <div id="filmsList"></div>
+        </div>
+    </div>
+
+    <div id="goalsTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openGoalModal()">➕ افزودن هدف</button>
+            <div id="goalsList"></div>
+        </div>
+    </div>
+
+    <div id="notesTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openNoteModal()">➕ افزودن یادداشت</button>
+            <div id="notesList"></div>
+        </div>
+    </div>
+
+    <div id="remindersTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openReminderModal()">➕ افزودن یادآور</button>
+            <div id="remindersList"></div>
+        </div>
+    </div>
+
+    <div id="gymTab" style="display:none;">
+        <div class="card">
+            <button class="add-btn" onclick="openGymModal()">➕ افزودن برنامه بدنسازی</button>
+            <div id="gymList"></div>
+        </div>
+    </div>
+
+    <div class="modal" id="tacticsModal"><div class="modal-content"><h2>📋 تاکتیک‌ها</h2><button class="add-btn" onclick="addNewTactic()">➕ افزودن تاکتیک فعلی</button><div id="tacticsContent"></div><button class="close-btn" onclick="closeModal('tacticsModal')">بستن</button></div></div>
+    <div class="modal" id="demoModal"><div class="modal-content"><h2 id="demoTitle">🎬 دمو</h2><div id="demoBoard" style="position:relative;width:100%;aspect-ratio:2/3;background:#2d8a4e;border-radius:12px;overflow:hidden;margin-bottom:10px;"><svg class="field" viewBox="0 0 400 600" preserveAspectRatio="none"><rect x="0" y="0" width="400" height="600" fill="#2d8a4e"/><rect x="30" y="30" width="340" height="540" fill="none" stroke="white" stroke-width="3"/><line x1="30" y1="300" x2="370" y2="300" stroke="white" stroke-width="3"/><circle cx="200" cy="300" r="50" fill="none" stroke="white" stroke-width="3"/><rect x="120" y="30" width="160" height="80" fill="none" stroke="white" stroke-width="3"/><rect x="160" y="15" width="80" height="15" fill="none" stroke="white" stroke-width="3"/><rect x="120" y="490" width="160" height="80" fill="none" stroke="white" stroke-width="3"/><rect x="160" y="570" width="80" height="15" fill="none" stroke="white" stroke-width="3"/></svg><div id="demoPieces"></div></div><div style="display:flex;gap:6px;margin:8px 0;"><button class="btn-green" style="flex:1;padding:6px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;" onclick="playDemo()">▶️ پلی</button><button class="btn-blue" style="flex:1;padding:6px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;" onclick="resetDemo()">🔄</button><button class="btn-yellow" style="flex:1;padding:6px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;" onclick="toggleDemoSpeed()" id="speedBtn">⚡ ۱x</button></div><div id="demoDesc" style="font-size:11px;color:#888;text-align:center;margin-bottom:6px;"></div><div id="demoSteps"></div><button class="close-btn" onclick="closeModal('demoModal')">بستن</button></div></div>
+    <div class="modal" id="playerModal"><div class="modal-content"><h2 id="playerModalTitle">👥 بازیکن جدید</h2><input type="hidden" id="editPlayerIndex" value="-1"><div class="form-group"><label>نام</label><input id="pName"></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>شماره</label><input id="pNumber" type="number"></div><div class="form-group" style="flex:1;"><label>پست</label><select id="pPos"><option>دروازه‌بان</option><option>مدافع</option><option>هافبک</option><option>مهاجم</option></select></div></div><div class="form-group"><label>عکس</label><input type="file" id="pPhoto" accept="image/*"></div><div class="form-group"><label>یادداشت</label><textarea id="pNote"></textarea></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>گل</label><input id="pGoals" type="number" value="0"></div><div class="form-group" style="flex:1;"><label>پاس گل</label><input id="pAssists" type="number" value="0"></div></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>خطا</label><input id="pFouls" type="number" value="0"></div><div class="form-group" style="flex:1;"><label>کارت</label><input id="pCards" type="number" value="0"></div></div><div id="gkStats" style="display:none;"><h3 style="font-size:12px;margin:8px 0 4px;">🧤 آمار دروازه‌بانی</h3><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>سیو</label><input id="pSaves" type="number" value="0"></div><div class="form-group" style="flex:1;"><label>گل خورده</label><input id="pConceded" type="number" value="0"></div></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>پنالتی سیو</label><input id="pPenaltySaves" type="number" value="0"></div><div class="form-group" style="flex:1;"><label>کلین شیت</label><input id="pCleanSheets" type="number" value="0"></div></div></div><button class="add-btn" onclick="savePlayer()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('playerModal')">بستن</button></div></div>
+    <div class="modal" id="staffModal"><div class="modal-content"><h2 id="staffModalTitle">🧑‍🏫 کادر فنی</h2><input type="hidden" id="editStaffIndex" value="-1"><div class="form-group"><label>نام</label><input id="sName"></div><div class="form-group"><label>نقش</label><select id="sRole"><option>سرمربی</option><option>مربی دروازه‌بان</option><option>کمک مربی</option><option>آنالیزور</option><option>بدنساز</option><option>مدیر</option></select></div><div class="form-group"><label>شماره تماس</label><input id="sPhone"></div><div class="form-group"><label>یادداشت</label><textarea id="sNote"></textarea></div><button class="add-btn" onclick="saveStaff()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('staffModal')">بستن</button></div></div>
+    <div class="modal" id="psychModal"><div class="modal-content"><h2>🧠 وضعیت روانی</h2><div class="form-group"><label>بازیکن</label><select id="psychPlayer"></select></div><div class="form-group"><label>تاریخ</label><input type="date" id="psychDate"></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>روحیه</label><input id="psychMood" type="number" min="1" max="10" value="5"></div><div class="form-group" style="flex:1;"><label>تمرکز</label><input id="psychFocus" type="number" min="1" max="10" value="5"></div></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>اعتماد</label><input id="psychConf" type="number" min="1" max="10" value="5"></div><div class="form-group" style="flex:1;"><label>استرس</label><input id="psychStress" type="number" min="1" max="10" value="5"></div></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>انگیزه</label><input id="psychMotivation" type="number" min="1" max="10" value="5"></div><div class="form-group" style="flex:1;"><label>کنترل هیجان</label><input id="psychEmotion" type="number" min="1" max="10" value="5"></div></div><div style="display:flex;gap:6px;"><div class="form-group" style="flex:1;"><label>کیفیت خواب</label><input id="psychSleep" type="number" min="1" max="10" value="5"></div><div class="form-group" style="flex:1;"><label>هدفمندی</label><input id="psychGoal" type="number" min="1" max="10" value="5"></div></div><div class="form-group"><label>یادداشت</label><textarea id="psychNote"></textarea></div><button class="add-btn" onclick="savePsych()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('psychModal')">بستن</button></div></div>
+    <div class="modal" id="calendarModal"><div class="modal-content"><h2>📅 رویداد جدید</h2><div class="form-group"><label>عنوان</label><input id="calTitle"></div><div class="form-group"><label>نوع</label><select id="calType"><option>تمرین</option><option>بازی</option><option>جلسه</option></select></div><div class="form-group"><label>تاریخ</label><input type="date" id="calDate"></div><div class="form-group"><label>توضیح</label><textarea id="calDesc"></textarea></div><button class="add-btn" onclick="saveCalendar()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('calendarModal')">بستن</button></div></div>
+    <div class="modal" id="filmModal"><div class="modal-content"><h2>🎬 فیلم جدید</h2><div class="form-group"><label>عنوان</label><input id="filmTitle"></div><div class="form-group"><label>تیم/بازی</label><input id="filmTeam"></div><div class="form-group"><label>فیلم</label><input type="file" id="filmFile" accept="video/mp4,video/webm,video/ogg,video/*"></div><button class="add-btn" onclick="saveFilm()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('filmModal')">بستن</button></div></div>
+    <div class="modal" id="goalModal"><div class="modal-content"><h2>🎯 هدف جدید</h2><div class="form-group"><label>عنوان</label><input id="goalTitle"></div><div class="form-group"><label>بازیکن</label><select id="goalPlayer"></select></div><div class="form-group"><label>هدف عددی</label><input id="goalTarget" type="number" value="10"></div><div class="form-group"><label>توضیح</label><textarea id="goalDesc"></textarea></div><button class="add-btn" onclick="saveGoal()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('goalModal')">بستن</button></div></div>
+    <div class="modal" id="noteModal"><div class="modal-content"><h2>📝 یادداشت جدید</h2><div class="form-group"><label>عنوان</label><input id="noteTitle"></div><div class="form-group"><label>متن</label><textarea id="noteText"></textarea></div><button class="add-btn" onclick="saveNote()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('noteModal')">بستن</button></div></div>
+    <div class="modal" id="reminderModal"><div class="modal-content"><h2>🔔 یادآور جدید</h2><div class="form-group"><label>عنوان</label><input id="remTitle"></div><div class="form-group"><label>تاریخ</label><input type="date" id="remDate"></div><div class="form-group"><label>توضیح</label><textarea id="remDesc"></textarea></div><button class="add-btn" onclick="saveReminder()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('reminderModal')">بستن</button></div></div>
+    <div class="modal" id="gymModal"><div class="modal-content"><h2>🏋️ برنامه بدنسازی</h2><div class="form-group"><label>عنوان</label><input id="gymTitle"></div><div class="form-group"><label>بازیکن</label><select id="gymPlayer"></select></div><div class="form-group"><label>توضیح</label><textarea id="gymDesc"></textarea></div><button class="add-btn" onclick="saveGym()">💾 ذخیره</button><button class="close-btn" onclick="closeModal('gymModal')">بستن</button></div></div>
+    <div class="modal" id="videoModal"><div class="modal-content" style="max-width:600px;"><h2 id="videoTitle">🎬 تحلیل فیلم</h2><div class="video-container" id="videoContainer"></div><div style="margin-top:8px;font-size:11px;color:#888;text-align:center;" id="videoHint"></div><button class="close-btn" onclick="closeModal('videoModal')">بستن</button></div></div>
+
+    <script>
+        const board = document.getElementById('board');
+        const drawSvg = document.getElementById('drawSvg');
+        const pathSvg = document.getElementById('pathSvg');
+        const heatmapLayer = document.getElementById('heatmapLayer');
+        let pieces = [], paths = {};
+        let currentTool = 'move', currentColor = '#fff', selectedPiece = null, isPlaying = false;
+        let currentExerciseFilter = 'all';
+        let heatmapVisible = false;
+
+        function saveAllData() {
+            localStorage.setItem('tacticPieces', JSON.stringify(pieces));
+            localStorage.setItem('tacticPaths', JSON.stringify(paths));
+            localStorage.setItem('players', JSON.stringify(players));
+            localStorage.setItem('staff', JSON.stringify(staff));
+            localStorage.setItem('psych', JSON.stringify(psych));
+            localStorage.setItem('calendar', JSON.stringify(calendar));
+            localStorage.setItem('films', JSON.stringify(films));
+            localStorage.setItem('goals', JSON.stringify(goals));
+            localStorage.setItem('notes', JSON.stringify(notes));
+            localStorage.setItem('reminders', JSON.stringify(reminders));
+            localStorage.setItem('gym', JSON.stringify(gym));
+            localStorage.setItem('userTactics', JSON.stringify(userTactics));
+            localStorage.setItem('userExercises', JSON.stringify(userExercises));
+            localStorage.setItem('heatmapDots', JSON.stringify(heatmapDots));
+        }
+        function loadData(key, def) { const s = localStorage.getItem(key); return s ? JSON.parse(s) : def; }
+
+        let players = loadData('players', []);
+        let staff = loadData('staff', []);
+        let psych = loadData('psych', []);
+        let calendar = loadData('calendar', []);
+        let films = loadData('films', []);
+        let goals = loadData('goals', []);
+        let notes = loadData('notes', []);
+        let reminders = loadData('reminders', []);
+        let gym = loadData('gym', []);
+        let userTactics = loadData('userTactics', []);
+        let userExercises = loadData('userExercises', []);
+        let heatmapDots = loadData('heatmapDots', []);
+
+        const defaultPositions = [
+            { id:'g1', team:'green', label:'1', x:50, y:88 },
+            { id:'g2', team:'green', label:'2', x:25, y:70 },
+            { id:'g3', team:'green', label:'3', x:50, y:60 },
+            { id:'g4', team:'green', label:'4', x:75, y:70 },
+            { id:'g5', team:'green', label:'5', x:50, y:45 },
+            { id:'r1', team:'red', label:'1', x:50, y:12 },
+            { id:'r2', team:'red', label:'2', x:25, y:30 },
+            { id:'r3', team:'red', label:'3', x:50, y:40 },
+            { id:'r4', team:'red', label:'4', x:75, y:30 },
+            { id:'r5', team:'red', label:'5', x:50, y:55 }
+        ];
+
+        function showTab(tab, btn) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+            const tabs = ['board','exercises','players','staff','psych','calendar','films','goals','notes','reminders','gym'];
+            tabs.forEach(t => { const el = document.getElementById(t + 'Tab'); if (el) el.style.display = t === tab ? 'block' : 'none'; });
+            if (tab === 'exercises') renderExercises();
+            if (tab === 'players') renderPlayers();
+            if (tab === 'staff') renderStaff();
+            if (tab === 'psych') renderPsych();
+            if (tab === 'calendar') renderCalendar();
+            if (tab === 'films') renderFilms();
+            if (tab === 'goals') renderGoals();
+            if (tab === 'notes') renderNotes();
+            if (tab === 'reminders') renderReminders();
+            if (tab === 'gym') renderGym();
+        }
+
+        function createPiece(p) {
+            const el = document.createElement('div');
+            el.className = 'piece ' + p.team;
+            el.style.left = p.x + '%'; el.style.top = p.y + '%';
+            el.style.transform = 'translate(-50%, -50%)';
+            el.textContent = p.label; el.dataset.id = p.id; el.dataset.team = p.team;
+            if (p.photo) { el.style.backgroundImage = `url(${p.photo})`; el.textContent = ''; }
+            el.addEventListener('click', (e) => { if (currentTool === 'path') { e.stopPropagation(); selectPiece(p.id, el); } });
+            let dragging = false, offsetX = 0, offsetY = 0;
+            function startDrag(e) {
+                if (currentTool !== 'move') return;
+                dragging = true;
+                const rect = el.getBoundingClientRect();
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                offsetX = cx - (rect.left + rect.width / 2);
+                offsetY = cy - (rect.top + rect.height / 2);
+                e.preventDefault(); e.stopPropagation();
+            }
+            function moveDrag(e) {
+                if (!dragging) return;
+                const br = board.getBoundingClientRect();
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                let x = ((cx - offsetX - br.left) / br.width) * 100;
+                let y = ((cy - offsetY - br.top) / br.height) * 100;
+                x = Math.max(5, Math.min(95, x)); y = Math.max(5, Math.min(95, y));
+                el.style.left = x + '%'; el.style.top = y + '%';
+                const piece = pieces.find(pp => pp.id === el.dataset.id);
+                if (piece) { piece.x = x; piece.y = y; }
+                e.preventDefault();
+            }
+            function endDrag() { dragging = false; }
+            el.addEventListener('mousedown', startDrag);
+            el.addEventListener('touchstart', startDrag, { passive: false });
+            document.addEventListener('mousemove', moveDrag);
+            document.addEventListener('touchmove', moveDrag, { passive: false });
+            document.addEventListener('mouseup', endDrag);
+            document.addEventListener('touchend', endDrag);
+            return el;
+        }
+        function renderPieces() { board.querySelectorAll('.piece').forEach(el => el.remove()); pieces.forEach(p => board.appendChild(createPiece(p))); }
+        function selectPiece(id, el) {
+            if (selectedPiece === id) { selectedPiece = null; document.querySelectorAll('.piece').forEach(p => p.classList.remove('selected')); document.getElementById('hintText').textContent = 'مهره رو انتخاب کن'; }
+            else { selectedPiece = id; document.querySelectorAll('.piece').forEach(p => p.classList.remove('selected')); el.classList.add('selected'); document.getElementById('hintText').textContent = 'مهره انتخاب شد! روی زمین بکش'; }
+        }
+        function selectTool(tool, btn) {
+            currentTool = tool;
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            drawSvg.classList.remove('drawing-active');
+            pathSvg.classList.remove('path-active');
+            if (tool !== 'move' && tool !== 'path') drawSvg.classList.add('drawing-active');
+            if (tool === 'path') pathSvg.classList.add('path-active');
+            if (tool === 'heat') { document.getElementById('hintText').textContent = '🔥 روی زمین کلیک کن تا نقطه حرارتی بذاری'; }
+            else if (tool === 'move') { document.getElementById('hintText').textContent = 'مهره‌ها رو بکش و جابه‌جا کن'; }
+            else if (tool === 'path') { document.getElementById('hintText').textContent = 'اول مهره رو انتخاب کن، بعد روی زمین بکش'; }
+            else if (tool === 'arrow') { document.getElementById('hintText').textContent = 'روی زمین بکش تا فلش بزنی'; }
+            else if (tool === 'line') { document.getElementById('hintText').textContent = 'روی زمین بکش تا خط بزنی'; }
+            else if (tool === 'circle') { document.getElementById('hintText').textContent = 'روی زمین بکش تا دایره بزنی'; }
+            else if (tool === 'rect') { document.getElementById('hintText').textContent = 'روی زمین بکش تا مستطیل بزنی'; }
+            else if (tool === 'eraser') { document.getElementById('hintText').textContent = 'روی خطوط بزن تا پاک شه'; }
+            if (tool !== 'path') { selectedPiece = null; document.querySelectorAll('.piece').forEach(p => p.classList.remove('selected')); }
+        }
+        function selectColor(color, el) { currentColor = color; document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active')); el.classList.add('active'); }
+
+        let drawing = false, startX = 0, startY = 0, currentEl = null;
+        function getSvgPoint(svg, e) {
+            const rect = svg.getBoundingClientRect();
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: ((cx - rect.left) / rect.width) * 400, y: ((cy - rect.top) / rect.height) * 600 };
+        }
+        function startDraw(e) {
+            if (currentTool === 'move' || currentTool === 'path') return;
+            if (currentTool === 'heat') {
+                const pt = getSvgPoint(drawSvg, e);
+                heatmapDots.push({ x: (pt.x / 400) * 100, y: (pt.y / 600) * 100 });
+                heatmapVisible = true;
+                document.getElementById('heatmapLayer').style.display = 'block';
+                saveAllData(); renderHeatmap();
+                e.preventDefault();
+                return;
+            }
+            const pt = getSvgPoint(drawSvg, e);
+            startX = pt.x; startY = pt.y; drawing = true; e.preventDefault();
+            if (currentTool === 'arrow' || currentTool === 'line') {
+                currentEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                currentEl.setAttribute('x1', startX); currentEl.setAttribute('y1', startY);
+                currentEl.setAttribute('x2', startX); currentEl.setAttribute('y2', startY);
+                currentEl.setAttribute('stroke', currentColor); currentEl.setAttribute('stroke-width', '3');
+                if (currentTool === 'arrow') currentEl.setAttribute('marker-end', 'url(#arrow-' + currentColor.replace('#', '') + ')');
+                drawSvg.appendChild(currentEl);
+            }
+            if (currentTool === 'circle' || currentTool === 'rect') {
+                currentEl = document.createElementNS('http://www.w3.org/2000/svg', currentTool === 'circle' ? 'circle' : 'rect');
+                currentEl.setAttribute('fill', 'none'); currentEl.setAttribute('stroke', currentColor); currentEl.setAttribute('stroke-width', '3');
+                drawSvg.appendChild(currentEl);
+            }
+            if (currentTool === 'eraser') { const target = e.target; if (target && target.parentNode === drawSvg && target.tagName !== 'defs') target.remove(); }
+        }
+        function moveDraw(e) {
+            if (!drawing || currentTool === 'eraser') return;
+            const pt = getSvgPoint(drawSvg, e); e.preventDefault();
+            if (currentTool === 'arrow' || currentTool === 'line') { currentEl.setAttribute('x2', pt.x); currentEl.setAttribute('y2', pt.y); }
+            if (currentTool === 'circle') { const r = Math.sqrt(Math.pow(pt.x - startX, 2) + Math.pow(pt.y - startY, 2)); currentEl.setAttribute('cx', startX); currentEl.setAttribute('cy', startY); currentEl.setAttribute('r', r); }
+            if (currentTool === 'rect') { currentEl.setAttribute('x', Math.min(startX, pt.x)); currentEl.setAttribute('y', Math.min(startY, pt.y)); currentEl.setAttribute('width', Math.abs(pt.x - startX)); currentEl.setAttribute('height', Math.abs(pt.y - startY)); }
+        }
+        function endDraw() { drawing = false; currentEl = null; }
+        drawSvg.addEventListener('mousedown', startDraw);
+        drawSvg.addEventListener('touchstart', startDraw, { passive: false });
+        document.addEventListener('mousemove', moveDraw);
+        document.addEventListener('touchmove', moveDraw, { passive: false });
+        document.addEventListener('mouseup', endDraw);
+        document.addEventListener('touchend', endDraw);
+
+        let pathDrawing = false, currentPath = null, currentPathLine = null;
+        function startPath(e) {
+            if (currentTool !== 'path') return;
+            if (!selectedPiece) { document.getElementById('hintText').textContent = 'اول یه مهره انتخاب کن!'; return; }
+            const pt = getSvgPoint(pathSvg, e); pathDrawing = true; currentPath = [{ x: pt.x, y: pt.y }]; e.preventDefault();
+            currentPathLine = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+            currentPathLine.setAttribute('fill', 'none'); currentPathLine.setAttribute('stroke', '#f1c40f');
+            currentPathLine.setAttribute('stroke-width', '3'); currentPathLine.setAttribute('stroke-dasharray', '5,5');
+            currentPathLine.setAttribute('points', pt.x + ',' + pt.y); pathSvg.appendChild(currentPathLine);
+        }
+        function movePath(e) {
+            if (!pathDrawing) return;
+            const pt = getSvgPoint(pathSvg, e); currentPath.push({ x: pt.x, y: pt.y });
+            currentPathLine.setAttribute('points', currentPath.map(p => p.x + ',' + p.y).join(' ')); e.preventDefault();
+        }
+        function endPath() { if (!pathDrawing) return; pathDrawing = false; if (currentPath && currentPath.length > 1) paths[selectedPiece] = currentPath; currentPath = null; currentPathLine = null; saveAllData(); }
+        pathSvg.addEventListener('mousedown', startPath);
+        pathSvg.addEventListener('touchstart', startPath, { passive: false });
+        document.addEventListener('mousemove', movePath);
+        document.addEventListener('touchmove', movePath, { passive: false });
+        document.addEventListener('mouseup', endPath);
+        document.addEventListener('touchend', endPath);
+
+        function playPaths() {
+            if (isPlaying) return; isPlaying = true;
+            const duration = 2000;
+            Array.from(pathSvg.children).forEach(child => { if (child.tagName !== 'defs') child.remove(); });
+            Object.keys(paths).forEach(pieceId => {
+                const path = paths[pieceId]; if (!path || path.length < 2) return;
+                const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                polyline.setAttribute('fill', 'none'); polyline.setAttribute('stroke', '#f1c40f');
+                polyline.setAttribute('stroke-width', '3'); polyline.setAttribute('stroke-dasharray', '5,5');
+                polyline.setAttribute('points', path.map(p => p.x + ',' + p.y).join(' '));
+                pathSvg.appendChild(polyline);
+            });
+            Object.keys(paths).forEach(pieceId => {
+                const piece = pieces.find(p => p.id === pieceId); if (!piece) return;
+                const path = paths[pieceId]; if (!path || path.length < 2) return;
+                const el = board.querySelector(`.piece[data-id="${pieceId}"]`); if (!el) return;
+                el.classList.add('animating');
+                let startTime = performance.now();
+                const startX = path[0].x, startY = path[0].y, endX = path[path.length - 1].x, endY = path[path.length - 1].y;
+                function step(now) {
+                    if (!isPlaying) { el.classList.remove('animating'); return; }
+                    const t = Math.min((now - startTime) / duration, 1);
+                    el.style.left = ((startX + (endX - startX) * t) / 400 * 100) + '%';
+                    el.style.top = ((startY + (endY - startY) * t) / 600 * 100) + '%';
+                    if (t < 1) requestAnimationFrame(step);
+                    else { el.classList.remove('animating'); piece.x = endX / 400 * 100; piece.y = endY / 600 * 100; }
+                }
+                requestAnimationFrame(step);
+            });
+            setTimeout(() => { isPlaying = false; }, duration + 100);
+        }
+        function stopPaths() { isPlaying = false; document.querySelectorAll('.piece').forEach(el => el.classList.remove('animating')); }
+
+        function renderHeatmap() {
+            heatmapLayer.innerHTML = '';
+            if (!heatmapVisible) return;
+            heatmapDots.forEach((d, i) => {
+                const dot = document.createElement('div');
+                dot.className = 'heatmap-dot';
+                dot.style.left = d.x + '%'; dot.style.top = d.y + '%';
+                dot.onclick = (e) => { e.stopPropagation(); heatmapDots.splice(i, 1); saveAllData(); renderHeatmap(); };
+                heatmapLayer.appendChild(dot);
+            });
+            heatmapLayer.style.pointerEvents = currentTool === 'heat' ? 'auto' : 'none';
+        }
+        function toggleHeatmap() {
+            heatmapVisible = !heatmapVisible;
+            document.getElementById('heatmapLayer').style.display = heatmapVisible ? 'block' : 'none';
+            if (heatmapVisible) document.getElementById('hintText').textContent = '🔥 حرارتی فعال — روی زمین کلیک کن';
+            else document.getElementById('hintText').textContent = 'مهره‌ها رو بکش و جابه‌جا کن';
+            renderHeatmap();
+        }
+
+        const builtInTactics = [
+            { name:'پیوت سلطه‌گر', desc:'تکیه‌گاه حمله', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:30,y:70},{id:'g3',team:'green',label:'B',x:70,y:70},{id:'g4',team:'green',label:'C',x:50,y:55},{id:'g5',team:'green',label:'P',x:50,y:35},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:30},{id:'r3',team:'red',label:'D2',x:65,y:30},{id:'r4',team:'red',label:'D3',x:50,y:45}], paths:{g5:[{x:200,y:210},{x:200,y:150}],g4:[{x:200,y:330},{x:200,y:210}]} },
+            { name:'پیوت سیار', desc:'خط دفاعی رو به هم می‌ریزه', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:25,y:65},{id:'g3',team:'green',label:'B',x:75,y:65},{id:'g4',team:'green',label:'C',x:50,y:55},{id:'g5',team:'green',label:'P',x:50,y:40},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:35},{id:'r3',team:'red',label:'D2',x:65,y:35}], paths:{g5:[{x:200,y:240},{x:100,y:180},{x:300,y:180},{x:200,y:240}]} },
+            { name:'پیوت کاذب', desc:'عقب می‌کشه، فضا می‌سازه', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:30,y:70},{id:'g3',team:'green',label:'B',x:70,y:70},{id:'g4',team:'green',label:'C',x:50,y:55},{id:'g5',team:'green',label:'P',x:50,y:35},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:50,y:40}], paths:{g5:[{x:200,y:210},{x:200,y:300}],g4:[{x:200,y:330},{x:200,y:150}]} },
+            { name:'دروازه‌بان پروازی', desc:'مهاجم اول', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:25,y:70},{id:'g3',team:'green',label:'B',x:75,y:70},{id:'g4',team:'green',label:'C',x:50,y:55},{id:'g5',team:'green',label:'P',x:50,y:35},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:35},{id:'r3',team:'red',label:'D2',x:65,y:35}], paths:{g1:[{x:200,y:528},{x:100,y:450}],g2:[{x:100,y:420},{x:200,y:330}]} },
+            { name:'حمله 1-3-1', desc:'رایج‌ترین سیستم', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'D1',x:25,y:75},{id:'g3',team:'green',label:'D2',x:75,y:75},{id:'g4',team:'green',label:'M',x:50,y:55},{id:'g5',team:'green',label:'P',x:50,y:35},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:40},{id:'r3',team:'red',label:'D2',x:65,y:40}], paths:{g2:[{x:100,y:450},{x:200,y:330}],g4:[{x:200,y:330},{x:200,y:210}],g5:[{x:200,y:210},{x:200,y:120}]} },
+            { name:'حمله 4-0', desc:'شکستن دفاع فشرده', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:20,y:50},{id:'g3',team:'green',label:'B',x:80,y:50},{id:'g4',team:'green',label:'C',x:50,y:60},{id:'g5',team:'green',label:'D',x:50,y:40},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:35},{id:'r3',team:'red',label:'D2',x:65,y:35}], paths:{g2:[{x:80,y:300},{x:200,y:240}],g5:[{x:200,y:240},{x:200,y:150}],g3:[{x:320,y:300},{x:200,y:240}]} },
+            { name:'لمس اول', desc:'سرعت انتقال', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:30,y:70},{id:'g3',team:'green',label:'B',x:70,y:70},{id:'g4',team:'green',label:'C',x:50,y:55},{id:'g5',team:'green',label:'P',x:50,y:40},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:35},{id:'r3',team:'red',label:'D2',x:65,y:35}], paths:{g2:[{x:120,y:420},{x:200,y:330}],g4:[{x:200,y:330},{x:200,y:210}],g5:[{x:200,y:210},{x:200,y:120}]} },
+            { name:'بلوک میانی', desc:'دفاع سازمان‌یافته', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'D1',x:35,y:65},{id:'g3',team:'green',label:'D2',x:65,y:65},{id:'g4',team:'green',label:'M1',x:35,y:45},{id:'g5',team:'green',label:'M2',x:65,y:45},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'A1',x:30,y:30},{id:'r3',team:'red',label:'A2',x:70,y:30},{id:'r4',team:'red',label:'P',x:50,y:40}], paths:{} },
+            { name:'بلوک عقب', desc:'دفاع عمیق', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'D1',x:30,y:78},{id:'g3',team:'green',label:'D2',x:50,y:78},{id:'g4',team:'green',label:'D3',x:70,y:78},{id:'g5',team:'green',label:'D4',x:50,y:65},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'A1',x:30,y:35},{id:'r3',team:'red',label:'A2',x:70,y:35},{id:'r4',team:'red',label:'P',x:50,y:45}], paths:{} },
+            { name:'دفاع منطقه‌ای', desc:'دفاع منطقه‌ای', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'Z1',x:35,y:70},{id:'g3',team:'green',label:'Z2',x:65,y:70},{id:'g4',team:'green',label:'Z3',x:50,y:55},{id:'g5',team:'green',label:'Z4',x:50,y:45},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'A1',x:25,y:40},{id:'r3',team:'red',label:'A2',x:75,y:40},{id:'r4',team:'red',label:'P',x:50,y:35}], paths:{} },
+            { name:'دفاع مثلثی', desc:'برتری عددی حریف', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'D1',x:35,y:78},{id:'g3',team:'green',label:'D2',x:65,y:78},{id:'g4',team:'green',label:'D3',x:50,y:55},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'A1',x:25,y:45},{id:'r3',team:'red',label:'A2',x:75,y:45},{id:'r4',team:'red',label:'P',x:50,y:40},{id:'r5',team:'red',label:'A3',x:50,y:25}], paths:{} },
+            { name:'ضدحمله', desc:'گلزنی سریع', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A1',x:30,y:70},{id:'g3',team:'green',label:'A2',x:70,y:70},{id:'g4',team:'green',label:'M',x:50,y:60},{id:'g5',team:'green',label:'P',x:50,y:45},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:40,y:30},{id:'r3',team:'red',label:'D2',x:60,y:30}], paths:{g2:[{x:120,y:420},{x:200,y:300}],g3:[{x:280,y:420},{x:200,y:300}],g5:[{x:200,y:270},{x:200,y:120}]} },
+            { name:'پاور پلی', desc:'5v4', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:20,y:50},{id:'g3',team:'green',label:'B',x:50,y:40},{id:'g4',team:'green',label:'C',x:80,y:50},{id:'g5',team:'green',label:'D',x:50,y:60},{id:'r1',team:'red',label:'GK',x:50,y:12},{id:'r2',team:'red',label:'D1',x:35,y:40},{id:'r3',team:'red',label:'D2',x:65,y:40},{id:'r4',team:'red',label:'D3',x:50,y:25},{id:'r5',team:'red',label:'D4',x:50,y:55}], paths:{g1:[{x:200,y:528},{x:80,y:300}],g2:[{x:80,y:300},{x:200,y:240}],g5:[{x:200,y:240},{x:200,y:150}]} }
+        ];
+
+        const builtInExercises = [
+            { id:'e1', title:'دویدن سبک + کشش', desc:'دویدن آرام + کشش', duration:10, category:'warmup' },
+            { id:'e2', title:'پاس دو نفره', desc:'پاس کوتاه', duration:5, category:'warmup' },
+            { id:'e3', title:'راندو ۳v۱', desc:'حفظ توپ', duration:8, category:'warmup', hasDemo:true, demoId:'rondo' },
+            { id:'e4', title:'پاس در مثلث', desc:'پاس سریع', duration:10, category:'pass' },
+            { id:'e5', title:'پاس یک‌ضرب', desc:'بدون توقف', duration:8, category:'pass' },
+            { id:'e6', title:'پاس بلند + کنترل', desc:'کنترل با پای دیگر', duration:10, category:'pass' },
+            { id:'e7', title:'شوت از راه دور', desc:'فاصله ۱۰-۱۵ متر', duration:10, category:'shot' },
+            { id:'e8', title:'شوت پس از دریبل', desc:'دریبل + شوت', duration:12, category:'shot' },
+            { id:'e9', title:'شوت یک‌ضرب', desc:'مستقیم پس از پاس', duration:8, category:'shot' },
+            { id:'e10', title:'دفاع ۱v۱', desc:'یک‌به‌یک', duration:10, category:'defense', hasDemo:true, demoId:'defense1v1' },
+            { id:'e11', title:'دفاع منطقه‌ای', desc:'حفظ آرایش', duration:12, category:'defense' },
+            { id:'e12', title:'پرس هماهنگ', desc:'پرس گروهی', duration:10, category:'defense', hasDemo:true, demoId:'press' },
+            { id:'e13', title:'حمله سریع ۲v۱', desc:'برتری عددی', duration:10, category:'attack', hasDemo:true, demoId:'attack2v1' },
+            { id:'e14', title:'حمله ۳v۲', desc:'برتری ۳ به ۲', duration:12, category:'attack' },
+            { id:'e15', title:'پیوت + هافبک', desc:'ارتباط', duration:10, category:'attack' },
+            { id:'e16', title:'⚡ راندوی انتقال سریع', desc:'4v3 + دروازه‌بان', duration:12, category:'pass', hasDemo:true, demoId:'rondoTransition' },
+            { id:'e17', title:'🛡️ پرس و ضدحمله', desc:'4v4 + دروازه‌بان', duration:12, category:'defense', hasDemo:true, demoId:'pressCounter' },
+            { id:'e18', title:'⚽ حمله برتری عددی ۳v۲', desc:'بارسلونا/ال پوزو', duration:10, category:'attack', hasDemo:true, demoId:'attack3v2' },
+            { id:'e19', title:'🎯 دفاع ۱v۱ (اسپانیا)', desc:'فاصله یک بازو', duration:10, category:'defense', hasDemo:true, demoId:'defense1v1Elite' },
+            { id:'e20', title:'🏃 پاور پلی (ژاپن)', desc:'5v4', duration:12, category:'attack', hasDemo:true, demoId:'powerPlay' },
+            { id:'e21', title:'🧤 خروج و مقابله ۱v۱', desc:'خروج برای مقابله با مهاجم', duration:10, category:'goalkeeper' },
+            { id:'e22', title:'🧤 واکنش سریع با توپ تنیس', desc:'افزایش سرعت واکنش', duration:8, category:'goalkeeper' },
+            { id:'e23', title:'🧤 دفاع از شوت‌های نزدیک', desc:'دفاع پایین', duration:10, category:'goalkeeper' },
+            { id:'e24', title:'🧤 بازی با پا و شروع حمله', desc:'دروازه‌بان به عنوان بازیکن خط', duration:10, category:'goalkeeper' },
+            { id:'e25', title:'🧤 دفاع از پنالتی', desc:'واکنش به پنالتی', duration:10, category:'goalkeeper' },
+            { id:'e26', title:'🧤 هماهنگی با دفاع', desc:'ارتباط با مدافعان', duration:12, category:'goalkeeper' }
+        ];
+
+        const demos = {
+            rondo: { title:'🔥 راندو ۳v۱', desc:'سه بازیکن سبز + دروازه‌بان در برابر یک مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:30,y:50},{id:'g3',team:'green',label:'B',x:70,y:50},{id:'g4',team:'green',label:'C',x:50,y:30},{id:'r1',team:'red',label:'D',x:50,y:55},{id:'r2',team:'red',label:'GK',x:50,y:12}], ballStart:{x:30,y:50}, steps:[{text:'A به B پاس می‌دهد', ballPath:[{x:120,y:300},{x:280,y:300}], piecePath:'g2', piecePts:[{x:120,y:300},{x:280,y:300}]},{text:'B به C پاس می‌دهد', ballPath:[{x:280,y:300},{x:200,y:180}], piecePath:'g3', piecePts:[{x:280,y:300},{x:200,y:180}]},{text:'C به A برمی‌گرداند', ballPath:[{x:200,y:180},{x:120,y:300}], piecePath:'g4', piecePts:[{x:200,y:180},{x:120,y:300}]}] },
+            defense1v1: { title:'🛡️ دفاع ۱v۱', desc:'مدافع سبز + دروازه‌بان در برابر مهاجم قرمز + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'D',x:50,y:75},{id:'r1',team:'red',label:'A',x:50,y:50},{id:'r2',team:'red',label:'GK',x:50,y:12}], ballStart:{x:50,y:50}, steps:[{text:'مهاجم A به سمت دروازه می‌برد', ballPath:[{x:200,y:300},{x:200,y:420}], piecePath:'r1', piecePts:[{x:200,y:300},{x:200,y:420}]},{text:'مدافع D جلوی او را می‌گیرد', ballPath:null, piecePath:'g2', piecePts:[{x:200,y:450},{x:200,y:350}]}] },
+            press: { title:'🏃 پرس هماهنگ', desc:'۲ بازیکن سبز + دروازه‌بان در برابر ۳ مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:30,y:55},{id:'g3',team:'green',label:'B',x:70,y:55},{id:'r1',team:'red',label:'X',x:50,y:40},{id:'r2',team:'red',label:'Y',x:30,y:25},{id:'r3',team:'red',label:'Z',x:70,y:25},{id:'r4',team:'red',label:'GK',x:50,y:12}], ballStart:{x:50,y:40}, steps:[{text:'A و B به X پرس می‌کنند', ballPath:null, piecePath:'g2', piecePts:[{x:120,y:330},{x:200,y:240}]},{text:'X توپ را از دست می‌دهد', ballPath:[{x:200,y:240},{x:160,y:150}], piecePath:'r1', piecePts:[{x:200,y:240},{x:160,y:150}]}] },
+            attack2v1: { title:'⚡ حمله ۲v۱', desc:'۲ مهاجم سبز + دروازه‌بان در برابر ۱ مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:35,y:75},{id:'g3',team:'green',label:'B',x:65,y:75},{id:'r1',team:'red',label:'D',x:50,y:55},{id:'r2',team:'red',label:'GK',x:50,y:12}], ballStart:{x:35,y:75}, steps:[{text:'A به B پاس می‌دهد', ballPath:[{x:140,y:450},{x:260,y:450}], piecePath:'g2', piecePts:[{x:140,y:450},{x:260,y:450}]},{text:'B به سمت دروازه می‌رود', ballPath:[{x:260,y:450},{x:200,y:300}], piecePath:'g3', piecePts:[{x:260,y:450},{x:200,y:300}]},{text:'B شوت می‌زند', ballPath:[{x:200,y:300},{x:200,y:100}], piecePath:'g3', piecePts:[{x:200,y:300},{x:200,y:100}]}] },
+            rondoTransition: { title:'⚡ راندوی انتقال سریع', desc:'۴ بازیکن سبز + دروازه‌بان در برابر ۳ مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:25,y:45},{id:'g3',team:'green',label:'B',x:50,y:30},{id:'g4',team:'green',label:'C',x:75,y:45},{id:'g5',team:'green',label:'D',x:50,y:60},{id:'r1',team:'red',label:'X1',x:35,y:50},{id:'r2',team:'red',label:'X2',x:65,y:50},{id:'r3',team:'red',label:'X3',x:50,y:40},{id:'r4',team:'red',label:'GK',x:50,y:12}], ballStart:{x:25,y:45}, steps:[{text:'A به B پاس می‌دهد', ballPath:[{x:100,y:270},{x:200,y:180}], piecePath:'g2', piecePts:[{x:100,y:270},{x:200,y:180}]},{text:'B به C پاس می‌دهد', ballPath:[{x:200,y:180},{x:300,y:270}], piecePath:'g3', piecePts:[{x:200,y:180},{x:300,y:270}]},{text:'C به D پاس می‌دهد', ballPath:[{x:300,y:270},{x:200,y:360}], piecePath:'g4', piecePts:[{x:300,y:270},{x:200,y:360}]}] },
+            pressCounter: { title:'🛡️ پرس و ضدحمله', desc:'۴ بازیکن سبز + دروازه‌بان در برابر ۴ مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:30,y:55},{id:'g3',team:'green',label:'B',x:70,y:55},{id:'g4',team:'green',label:'C',x:50,y:65},{id:'g5',team:'green',label:'D',x:50,y:45},{id:'r1',team:'red',label:'X',x:50,y:35},{id:'r2',team:'red',label:'Y',x:30,y:25},{id:'r3',team:'red',label:'Z',x:70,y:25},{id:'r4',team:'red',label:'W',x:50,y:15},{id:'r5',team:'red',label:'GK',x:50,y:12}], ballStart:{x:50,y:35}, steps:[{text:'A و B به X پرس می‌کنند', ballPath:null, piecePath:'g2', piecePts:[{x:120,y:330},{x:200,y:210}]},{text:'C خط پاس مرکزی را می‌بندد', ballPath:null, piecePath:'g4', piecePts:[{x:200,y:390},{x:200,y:270}]},{text:'D توپ را پس می‌گیرد', ballPath:[{x:200,y:210},{x:200,y:270}], piecePath:'g5', piecePts:[{x:200,y:270},{x:200,y:150}]}] },
+            attack3v2: { title:'⚽ حمله برتری عددی ۳v۲', desc:'۳ بازیکن سبز + دروازه‌بان در برابر ۲ مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:35,y:70},{id:'g3',team:'green',label:'B',x:65,y:70},{id:'g4',team:'green',label:'C',x:50,y:50},{id:'r1',team:'red',label:'D1',x:40,y:40},{id:'r2',team:'red',label:'D2',x:60,y:40},{id:'r3',team:'red',label:'GK',x:50,y:12}], ballStart:{x:35,y:70}, steps:[{text:'A به B پاس می‌دهد', ballPath:[{x:140,y:420},{x:260,y:420}], piecePath:'g2', piecePts:[{x:140,y:420},{x:260,y:420}]},{text:'B به داخل می‌زند', ballPath:[{x:260,y:420},{x:200,y:300}], piecePath:'g3', piecePts:[{x:260,y:420},{x:200,y:300}]},{text:'C به فضای خالی حمله می‌کند', ballPath:[{x:200,y:300},{x:200,y:180}], piecePath:'g4', piecePts:[{x:200,y:300},{x:200,y:180}]},{text:'C شوت می‌زند', ballPath:[{x:200,y:180},{x:200,y:100}], piecePath:'g4', piecePts:[{x:200,y:180},{x:200,y:100}]}] },
+            defense1v1Elite: { title:'🎯 دفاع ۱v۱ (اسپانیا)', desc:'مدافع سبز + دروازه‌بان در برابر مهاجم قرمز + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'D',x:50,y:75},{id:'r1',team:'red',label:'A',x:50,y:50},{id:'r2',team:'red',label:'GK',x:50,y:12}], ballStart:{x:50,y:50}, steps:[{text:'مهاجم A به سمت دروازه می‌برد', ballPath:[{x:200,y:300},{x:200,y:420}], piecePath:'r1', piecePts:[{x:200,y:300},{x:200,y:420}]},{text:'مدافع D فاصله یک بازو را حفظ می‌کند', ballPath:null, piecePath:'g2', piecePts:[{x:200,y:450},{x:200,y:350}]},{text:'A به کناره می‌رود', ballPath:[{x:200,y:420},{x:140,y:420}], piecePath:'r1', piecePts:[{x:200,y:420},{x:140,y:420}]}] },
+            powerPlay: { title:'🏃 پاور پلی (ژاپن)', desc:'۵ بازیکن سبز (دروازه‌بان + ۴ خط) در برابر ۴ مدافع + دروازه‌بان', pieces:[{id:'g1',team:'green',label:'GK',x:50,y:88},{id:'g2',team:'green',label:'A',x:20,y:50},{id:'g3',team:'green',label:'B',x:50,y:40},{id:'g4',team:'green',label:'C',x:80,y:50},{id:'g5',team:'green',label:'D',x:50,y:60},{id:'r1',team:'red',label:'X1',x:35,y:40},{id:'r2',team:'red',label:'X2',x:65,y:40},{id:'r3',team:'red',label:'X3',x:50,y:25},{id:'r4',team:'red',label:'X4',x:50,y:55},{id:'r5',team:'red',label:'GK',x:50,y:12}], ballStart:{x:50,y:88}, steps:[{text:'دروازه‌بان به A پاس می‌دهد', ballPath:[{x:200,y:528},{x:80,y:300}], piecePath:'g1', piecePts:[{x:200,y:528},{x:80,y:300}]},{text:'A به B پاس می‌دهد', ballPath:[{x:80,y:300},{x:200,y:240}], piecePath:'g2', piecePts:[{x:80,y:300},{x:200,y:240}]},{text:'B به D پاس می‌دهد', ballPath:[{x:200,y:240},{x:200,y:360}], piecePath:'g3', piecePts:[{x:200,y:240},{x:200,y:360}]},{text:'D به C پاس می‌دهد', ballPath:[{x:200,y:360},{x:320,y:300}], piecePath:'g5', piecePts:[{x:200,y:360},{x:320,y:300}]},{text:'C شوت می‌زند', ballPath:[{x:320,y:300},{x:200,y:100}], piecePath:'g4', piecePts:[{x:320,y:300},{x:200,y:100}]}] }
+        };
+
+        function renderPlayers() {
+            const list = document.getElementById('playersList');
+            if (players.length === 0) { list.innerHTML = '<div class="empty">هنوز بازیکنی اضافه نشده</div>'; return; }
+            list.innerHTML = players.map((p, i) => {
+                const gk = p.pos === 'دروازه‌بان';
+                return `<div class="item-card player" onclick="editPlayer(${i})"><button class="del-btn" onclick="event.stopPropagation();delPlayer(${i})">حذف</button><div class="row"><div style="flex:1;"><div class="item-title">${p.name} #${p.number} — ${p.pos}</div><div class="item-meta">⚽ ${p.goals||0} گل · 🎯 ${p.assists||0} پاس گل · 🟨 ${p.fouls||0} خطا · 🟥 ${p.cards||0} کارت</div>${gk ? `<div class="item-meta">🧤 سیو: ${p.saves||0} · گل خورده: ${p.conceded||0} · درصد سیو: ${p.saves ? Math.round((p.saves/(p.saves+(p.conceded||0)))*100) : 0}% · کلین شیت: ${p.cleanSheets||0}</div>` : ''}${p.note ? `<div class="item-meta">📝 ${p.note}</div>` : ''}</div>${p.photo ? `<img class="avatar" src="${p.photo}">` : `<div class="avatar-placeholder">${(p.name||'?')[0]}</div>`}</div></div>`;
+            }).join('');
+            document.getElementById('statPlayers').textContent = players.length;
+        }
+        function openPlayerModal() {
+            document.getElementById('editPlayerIndex').value = '-1';
+            document.getElementById('playerModalTitle').textContent = '👥 بازیکن جدید';
+            document.getElementById('pName').value = '';
+            document.getElementById('pNumber').value = '';
+            document.getElementById('pNote').value = '';
+            document.getElementById('pGoals').value = '0';
+            document.getElementById('pAssists').value = '0';
+            document.getElementById('pFouls').value = '0';
+            document.getElementById('pCards').value = '0';
+            document.getElementById('pSaves').value = '0';
+            document.getElementById('pConceded').value = '0';
+            document.getElementById('pPenaltySaves').value = '0';
+            document.getElementById('pCleanSheets').value = '0';
+            document.getElementById('pPos').value = 'دروازه‌بان';
+            document.getElementById('gkStats').style.display = 'block';
+            document.getElementById('pPos').onchange = function() { document.getElementById('gkStats').style.display = this.value === 'دروازه‌بان' ? 'block' : 'none'; };
+            document.getElementById('playerModal').classList.add('show');
+        }
+        function editPlayer(i) {
+            const p = players[i];
+            document.getElementById('editPlayerIndex').value = i;
+            document.getElementById('playerModalTitle').textContent = '✏️ ویرایش بازیکن';
+            document.getElementById('pName').value = p.name || '';
+            document.getElementById('pNumber').value = p.number || '';
+            document.getElementById('pPos').value = p.pos || 'دروازه‌بان';
+            document.getElementById('pNote').value = p.note || '';
+            document.getElementById('pGoals').value = p.goals || 0;
+            document.getElementById('pAssists').value = p.assists || 0;
+            document.getElementById('pFouls').value = p.fouls || 0;
+            document.getElementById('pCards').value = p.cards || 0;
+            document.getElementById('pSaves').value = p.saves || 0;
+            document.getElementById('pConceded').value = p.conceded || 0;
+            document.getElementById('pPenaltySaves').value = p.penaltySaves || 0;
+            document.getElementById('pCleanSheets').value = p.cleanSheets || 0;
+            document.getElementById('gkStats').style.display = p.pos === 'دروازه‌بان' ? 'block' : 'none';
+            document.getElementById('pPos').onchange = function() { document.getElementById('gkStats').style.display = this.value === 'دروازه‌بان' ? 'block' : 'none'; };
+            document.getElementById('playerModal').classList.add('show');
+        }
+        function savePlayer() {
+            const name = document.getElementById('pName').value.trim(); if (!name) return;
+            const file = document.getElementById('pPhoto').files[0];
+            const editIndex = parseInt(document.getElementById('editPlayerIndex').value);
+            const playerData = { name, number: document.getElementById('pNumber').value, pos: document.getElementById('pPos').value, note: document.getElementById('pNote').value, goals: parseInt(document.getElementById('pGoals').value)||0, assists: parseInt(document.getElementById('pAssists').value)||0, fouls: parseInt(document.getElementById('pFouls').value)||0, cards: parseInt(document.getElementById('pCards').value)||0, saves: parseInt(document.getElementById('pSaves').value)||0, conceded: parseInt(document.getElementById('pConceded').value)||0, penaltySaves: parseInt(document.getElementById('pPenaltySaves').value)||0, cleanSheets: parseInt(document.getElementById('pCleanSheets').value)||0 };
+            if (editIndex >= 0) {
+                playerData.photo = players[editIndex].photo || null;
+                if (file) { const r = new FileReader(); r.onload = e => { playerData.photo = e.target.result; players[editIndex] = playerData; saveAllData(); renderPlayers(); closeModal('playerModal'); }; r.readAsDataURL(file); }
+                else { players[editIndex] = playerData; saveAllData(); renderPlayers(); closeModal('playerModal'); }
+            } else {
+                playerData.photo = null;
+                if (file) { const r = new FileReader(); r.onload = e => { playerData.photo = e.target.result; players.push(playerData); saveAllData(); renderPlayers(); closeModal('playerModal'); }; r.readAsDataURL(file); }
+                else { players.push(playerData); saveAllData(); renderPlayers(); closeModal('playerModal'); }
+            }
+        }
+        function delPlayer(i) { players.splice(i, 1); saveAllData(); renderPlayers(); }
+
+        function renderStaff() {
+            const list = document.getElementById('staffList');
+            if (staff.length === 0) { list.innerHTML = '<div class="empty">هنوز کادر فنی اضافه نشده</div>'; return; }
+            list.innerHTML = staff.map((s, i) => `<div class="item-card staff" onclick="editStaff(${i})"><button class="del-btn" onclick="event.stopPropagation();delStaff(${i})">حذف</button><div class="item-title">${s.name} — ${s.role}</div>${s.phone ? `<div class="item-meta">📞 ${s.phone}</div>` : ''}${s.note ? `<div class="item-meta">📝 ${s.note}</div>` : ''}</div>`).join('');
+        }
+        function openStaffModal() {
+            document.getElementById('editStaffIndex').value = '-1';
+            document.getElementById('staffModalTitle').textContent = '🧑‍🏫 کادر فنی';
+            document.getElementById('sName').value = '';
+            document.getElementById('sPhone').value = '';
+            document.getElementById('sNote').value = '';
+            document.getElementById('staffModal').classList.add('show');
+        }
+        function editStaff(i) {
+            const s = staff[i];
+            document.getElementById('editStaffIndex').value = i;
+            document.getElementById('staffModalTitle').textContent = '✏️ ویرایش کادر';
+            document.getElementById('sName').value = s.name || '';
+            document.getElementById('sRole').value = s.role || 'سرمربی';
+            document.getElementById('sPhone').value = s.phone || '';
+            document.getElementById('sNote').value = s.note || '';
+            document.getElementById('staffModal').classList.add('show');
+        }
+        function saveStaff() {
+            const name = document.getElementById('sName').value.trim(); if (!name) return;
+            const editIndex = parseInt(document.getElementById('editStaffIndex').value);
+            const data = { name, role: document.getElementById('sRole').value, phone: document.getElementById('sPhone').value, note: document.getElementById('sNote').value };
+            if (editIndex >= 0) staff[editIndex] = data; else staff.push(data);
+            saveAllData(); renderStaff(); closeModal('staffModal');
+        }
+        function delStaff(i) { staff.splice(i, 1); saveAllData(); renderStaff(); }
+
+        function analyzePsych(p) {
+            const avg = (p.mood + p.focus + p.conf + (11 - p.stress) + p.motivation + p.emotion + p.sleep + p.goal) / 8;
+            const tips = [];
+            if (p.stress >= 7) {
+                tips.push('🧘 تمرین تنفس عمیق: ۴ ثانیه دم، ۷ ثانیه نگه، ۸ ثانیه بازدم');
+                tips.push('🎨 تصویرسازی ذهنی: موفقیت‌های قبلی رو تصور کن');
+                tips.push('⏰ قبل از بازی ۱۵ دقیقه زودتر برس — آرامش');
+            }
+            if (p.focus <= 4) {
+                tips.push('🎯 مدیتیشن ۱۰ دقیقه‌ای روزانه (اپ Headspace)');
+                tips.push('📵 حذف حواس‌پرتی: گوشی رو کنار بذار');
+                tips.push('🧩 تمرین تمرکز: شمارش معکوس از ۱۰۰');
+            }
+            if (p.conf <= 4) {
+                tips.push('💪 مرور موفقیت‌های قبلی — لیست کن');
+                tips.push('🗣️ تمجید از تلاش (نه فقط نتیجه)');
+                tips.push('🎯 هدف کوچک و قابل دستیابی بذار');
+                tips.push('👥 تمرین با هم‌تیمی‌های حمایت‌گر');
+            }
+            if (p.motivation <= 4) {
+                tips.push('🔥 هدف‌گذاری کوچک: مثلاً ۵ گل در ۳ بازی');
+                tips.push('🏆 پاداش تعیین کن (مثلاً بعد از تمرین خوب)');
+                tips.push('👀 فیلم بازی ستاره‌ها ببین — الهام‌بخش');
+                tips.push('📊 پیشرفتت رو ثبت کن — انگیزه‌بخش');
+            }
+            if (p.emotion <= 4) {
+                tips.push('😤 تکنیک توقف: ۱۰ ثانیه شمارش قبل از واکنش');
+                tips.push('🧘 تمرین تنفس ۴-۷-۸');
+                tips.push('📝 ثبت موقعیت‌های هیجانی + واکنش بهتر');
+            }
+            if (p.sleep <= 4) {
+                tips.push('😴 ۷-۸ ساعت خواب شب');
+                tips.push('📵 ۱ ساعت قبل خواب — بدون صفحه');
+                tips.push('🛏️ زمان خواب منظم (هر شب همون ساعت)');
+                tips.push('☕ بعد از ۲ ظهر — بدون کافئین');
+            }
+            if (p.goal <= 4) {
+                tips.push('🎯 جلسه هدف‌گذاری با مربی');
+                tips.push('📝 اهداف SMART بنویس (مشخص، قابل اندازه‌گیری)');
+                tips.push('📅 هدف هفتگی: مثلاً ۲ تمرین اضافه');
+            }
+            if (p.mood <= 4) {
+                tips.push('🤝 صحبت با مربی یا هم‌تیمی');
+                tips.push('🎵 موسیقی مورد علاقه قبل تمرین');
+                tips.push('🌳 ۱۵ دقیقه پیاده‌روی در طبیعت');
+            }
+            if (tips.length === 0) {
+                tips.push('✅ وضعیت روانی عالی — ادامه بده!');
+                tips.push('💡 چالش جدید: مثلاً ۳ گل در بازی بعد');
+                tips.push('📚 تکنیک‌های پیشرفته: تصویرسازی ذهنی');
+                tips.push('🎯 هدف بالاتر: مثلاً ۱۵ گل در فصل');
+            }
+            return { avg: avg.toFixed(1), tips };
+        }
+        function renderPsych() {
+            const list = document.getElementById('psychList');
+            if (psych.length === 0) { list.innerHTML = '<div class="empty">هنوز ثبت روانی نشده</div>'; return; }
+            list.innerHTML = psych.map((p, i) => {
+                const a = analyzePsych(p);
+                const cls = a.avg >= 7 ? 'rating-high' : (a.avg >= 5 ? 'rating-mid' : 'rating-low');
+                const bg = a.avg >= 7 ? 'rgba(39,174,96,0.2)' : a.avg >= 5 ? 'rgba(243,156,18,0.2)' : 'rgba(231,76,60,0.2)';
+                const col = a.avg >= 7 ? '#27ae60' : a.avg >= 5 ? '#f39c12' : '#e74c3c';
+                return `<div class="item-card psych"><button class="del-btn" onclick="delPsych(${i})">حذف</button><div class="item-title">${p.player} — ${p.date}</div><div class="item-meta"><span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;background:${bg};color:${col};">میانگین: ${a.avg}/۱۰</span></div><div class="item-meta">🧠 روحیه: ${p.mood} · 🎯 تمرکز: ${p.focus} · 💪 اعتماد: ${p.conf} · 😰 استرس: ${p.stress}</div><div class="item-meta">⚡ انگیزه: ${p.motivation} · 😤 هیجان: ${p.emotion} · 😴 خواب: ${p.sleep} · 🎯 هدفمندی: ${p.goal}</div>${p.note ? `<div class="item-meta">📝 ${p.note}</div>` : ''}<div style="margin-top:6px;padding:8px;background:rgba(52,152,219,0.1);border-radius:6px;font-size:10px;line-height:1.7;"><b>🤖 تحلیل و پیشنهاد:</b><br>${a.tips.map(t => '• ' + t).join('<br>')}</div></div>`;
+            }).join('');
+        }
+        function openPsychModal() {
+            const sel = document.getElementById('psychPlayer');
+            sel.innerHTML = players.map(p => `<option value="${p.name}">${p.name}</option>`).join('') || '<option>بازیکنی نیست</option>';
+            document.getElementById('psychDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('psychModal').classList.add('show');
+        }
+        function savePsych() {
+            const player = document.getElementById('psychPlayer').value; if (!player) return;
+            psych.push({ player, date: document.getElementById('psychDate').value, mood: parseInt(document.getElementById('psychMood').value)||5, focus: parseInt(document.getElementById('psychFocus').value)||5, conf: parseInt(document.getElementById('psychConf').value)||5, stress: parseInt(document.getElementById('psychStress').value)||5, motivation: parseInt(document.getElementById('psychMotivation').value)||5, emotion: parseInt(document.getElementById('psychEmotion').value)||5, sleep: parseInt(document.getElementById('psychSleep').value)||5, goal: parseInt(document.getElementById('psychGoal').value)||5, note: document.getElementById('psychNote').value });
+            saveAllData(); renderPsych(); closeModal('psychModal');
+        }
+        function delPsych(i) { psych.splice(i, 1); saveAllData(); renderPsych(); }
+
+        function renderCalendar() {
+            const list = document.getElementById('calendarList');
+            if (calendar.length === 0) { list.innerHTML = '<div class="empty">هنوز رویدادی نیست</div>'; return; }
+            list.innerHTML = calendar.map((c, i) => `<div class="item-card calendar"><button class="del-btn" onclick="delCalendar(${i})">حذف</button><div class="item-title">${c.type === 'تمرین' ? '🏋️' : c.type === 'بازی' ? '⚽' : '📋'} ${c.title}</div><div class="item-meta">📅 ${c.date} · ${c.type}</div>${c.desc ? `<div class="item-meta">📝 ${c.desc}</div>` : ''}</div>`).join('');
+        }
+        function openCalendarModal() { document.getElementById('calDate').value = new Date().toISOString().split('T')[0]; document.getElementById('calendarModal').classList.add('show'); }
+        function saveCalendar() { const title = document.getElementById('calTitle').value.trim(); if (!title) return; calendar.push({ title, type: document.getElementById('calType').value, date: document.getElementById('calDate').value, desc: document.getElementById('calDesc').value }); saveAllData(); renderCalendar(); closeModal('calendarModal'); }
+        function delCalendar(i) { calendar.splice(i, 1); saveAllData(); renderCalendar(); }
+
+        function renderFilms() {
+            const list = document.getElementById('filmsList');
+            if (films.length === 0) { list.innerHTML = '<div class="empty">هنوز فیلمی اضافه نشده</div>'; return; }
+            list.innerHTML = films.map((f, i) => `<div class="item-card film"><button class="del-btn" onclick="delFilm(${i})">حذف</button><div class="item-title">🎬 ${f.title}</div><div class="item-meta">⚽ ${f.team||'—'}</div><button class="btn-red" style="padding:5px 10px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;margin-top:5px;" onclick="playFilm(${i})">▶️ پخش</button></div>`).join('');
+        }
+        function openFilmModal() { document.getElementById('filmModal').classList.add('show'); }
+        function saveFilm() { const title = document.getElementById('filmTitle').value.trim(); if (!title) return; films.push({ title, team: document.getElementById('filmTeam').value }); saveAllData(); renderFilms(); closeModal('filmModal'); }
+        function delFilm(i) { films.splice(i, 1); saveAllData(); renderFilms(); }
+        function playFilm(i) {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'video/mp4,video/webm,video/ogg';
+            input.onchange = e => {
+                const file = e.target.files[0]; if (!file) return;
+                const url = URL.createObjectURL(file);
+                document.getElementById('videoTitle').textContent = '🎬 ' + films[i].title;
+                const container = document.getElementById('videoContainer'); container.innerHTML = '';
+                const hint = document.getElementById('videoHint');
+                hint.textContent = 'در حال بارگذاری...';
+                const video = document.createElement('video');
+                video.src = url;
+                video.controls = true;
+                video.style.width = '100%';video.playsInline = true;
+video.setAttribute('playsinline', '');
+video.setAttribute('webkit-playsinline', '');
+video.setAttribute('x5-playsinline', 'true');
+video.setAttribute('x5-video-player-type', 'h5');
+                video.playsInline = true;
+                video.setAttribute('playsinline', '');
+                video.onloadeddata = () => {
+                    hint.textContent = '';
+                    video.play().catch(() => {
+                        hint.textContent = '⚠️ پخش خودکار ممکن نیست — دکمه پخش رو بزن';
+                    });
+                };
+                video.onerror = () => {
+                    hint.innerHTML = '⚠️ مرورگر نمی‌تونه این ویدیو رو پخش کنه.<br>با <b>Chrome</b> یا <b>Firefox</b> امتحان کن — یا فرمت MP4 (H.264) استفاده کن.';
+                };
+                container.appendChild(video);
+                document.getElementById('videoModal').classList.add('show');
+            };
+            input.click();
+        }
+
+        function renderGoals() {
+            const list = document.getElementById('goalsList');
+            if (goals.length === 0) { list.innerHTML = '<div class="empty">هنوز هدفی ثبت نشده</div>'; return; }
+            list.innerHTML = goals.map((g, i) => `<div class="item-card goal"><button class="del-btn" onclick="delGoal(${i})">حذف</button><div class="item-title">🎯 ${g.title}</div><div class="item-meta">${g.player ? '👤 ' + g.player + ' · ' : ''}هدف: ${g.target}</div>${g.desc ? `<div class="item-meta">📝 ${g.desc}</div>` : ''}</div>`).join('');
+        }
+        function openGoalModal() { const sel = document.getElementById('goalPlayer'); sel.innerHTML = '<option value="">— تیمی —</option>' + players.map(p => `<option value="${p.name}">${p.name}</option>`).join(''); document.getElementById('goalModal').classList.add('show'); }
+        function saveGoal() { const title = document.getElementById('goalTitle').value.trim(); if (!title) return; goals.push({ title, player: document.getElementById('goalPlayer').value, target: parseInt(document.getElementById('goalTarget').value)||10, desc: document.getElementById('goalDesc').value }); saveAllData(); renderGoals(); closeModal('goalModal'); }
+        function delGoal(i) { goals.splice(i, 1); saveAllData(); renderGoals(); }
+
+        function renderNotes() {
+            const list = document.getElementById('notesList');
+            if (notes.length === 0) { list.innerHTML = '<div class="empty">هنوز یادداشتی نیست</div>'; return; }
+            list.innerHTML = notes.map((n, i) => `<div class="item-card note"><button class="del-btn" onclick="delNote(${i})">حذف</button><div class="item-title">📝 ${n.title}</div><div class="item-meta">${n.text}</div></div>`).join('');
+        }
+        function openNoteModal() { document.getElementById('noteModal').classList.add('show'); }
+        function saveNote() { const title = document.getElementById('noteTitle').value.trim(); if (!title) return; notes.push({ title, text: document.getElementById('noteText').value }); saveAllData(); renderNotes(); closeModal('noteModal'); }
+        function delNote(i) { notes.splice(i, 1); saveAllData(); renderNotes(); }
+
+        function renderReminders() {
+            const list = document.getElementById('remindersList');
+            if (reminders.length === 0) { list.innerHTML = '<div class="empty">هنوز یادآوری نیست</div>'; return; }
+            list.innerHTML = reminders.map((r, i) => `<div class="item-card reminder"><button class="del-btn" onclick="delReminder(${i})">حذف</button><div class="item-title">🔔 ${r.title}</div><div class="item-meta">📅 ${r.date}</div>${r.desc ? `<div class="item-meta">📝 ${r.desc}</div>` : ''}</div>`).join('');
+        }
+        function openReminderModal() { document.getElementById('remDate').value = new Date().toISOString().split('T')[0]; document.getElementById('reminderModal').classList.add('show'); }
+        function saveReminder() { const title = document.getElementById('remTitle').value.trim(); if (!title) return; reminders.push({ title, date: document.getElementById('remDate').value, desc: document.getElementById('remDesc').value }); saveAllData(); renderReminders(); closeModal('reminderModal'); }
+        function delReminder(i) { reminders.splice(i, 1); saveAllData(); renderReminders(); }
+
+        function renderGym() {
+            const list = document.getElementById('gymList');
+            if (gym.length === 0) { list.innerHTML = '<div class="empty">هنوز برنامه بدنسازی نیست</div>'; return; }
+            list.innerHTML = gym.map((g, i) => `<div class="item-card gym"><button class="del-btn" onclick="delGym(${i})">حذف</button><div class="item-title">🏋️ ${g.title}</div><div class="item-meta">👤 ${g.player||'—'}</div>${g.desc ? `<div class="item-meta">📝 ${g.desc}</div>` : ''}</div>`).join('');
+        }
+        function openGymModal() { const sel = document.getElementById('gymPlayer'); sel.innerHTML = players.map(p => `<option value="${p.name}">${p.name}</option>`).join('') || '<option>بازیکنی نیست</option>'; document.getElementById('gymModal').classList.add('show'); }
+        function saveGym() { const title = document.getElementById('gymTitle').value.trim(); if (!title) return; gym.push({ title, player: document.getElementById('gymPlayer').value, desc: document.getElementById('gymDesc').value }); saveAllData(); renderGym(); closeModal('gymModal'); }
+        function delGym(i) { gym.splice(i, 1); saveAllData(); renderGym(); }
+
+        function filterExercises(cat, btn) { currentExerciseFilter = cat; document.querySelectorAll('#exercisesTab .filter-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); renderExercises(); }
+        function renderExercises() {
+            const all = [...builtInExercises, ...userExercises];
+            const filtered = currentExerciseFilter === 'all' ? all : all.filter(e => e.category === currentExerciseFilter);
+            const list = document.getElementById('exercisesList');
+            if (filtered.length === 0) { list.innerHTML = '<div class="empty">تمرینی توی این دسته نیست</div>'; }
+            else {
+                list.innerHTML = filtered.map(e => {
+                    const catLabels = { warmup:'🔥 گرم', pass:'🎯 پاس', shot:'⚽ شوت', defense:'🛡️ دفاع', attack:'⚡ حمله', goalkeeper:'🧤 دروازه‌بان' };
+                    const demoBtn = e.hasDemo ? `<button class="btn-yellow" style="padding:5px 10px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;margin-top:5px;" onclick="openDemo('${e.demoId}')">🎬 دمو</button>` : '';
+                    return `<div class="item-card ${e.category === 'goalkeeper' ? 'psych' : e.category === 'attack' ? 'goal' : e.category === 'defense' ? 'staff' : ''}"><div class="item-title">${e.title}</div><div class="item-meta">${e.desc}</div><div class="item-meta">${catLabels[e.category]||''} · ⏱️ ${e.duration} دقیقه</div>${demoBtn}</div>`;
+                }).join('');
+            }
+            document.getElementById('statExercises').textContent = builtInExercises.length + userExercises.length;
+        }
+        function addExercise() { const title = document.getElementById('exTitle').value.trim(); if (!title) return; userExercises.push({ id:'u' + Date.now(), title, desc: document.getElementById('exDesc').value || 'تمرین شخصی', duration: parseInt(document.getElementById('exDuration').value)||10, category: document.getElementById('exCategory').value }); saveAllData(); renderExercises(); document.getElementById('exTitle').value = ''; document.getElementById('exDesc').value = ''; }
+
+        function openTactics() {
+            const content = document.getElementById('tacticsContent'); content.innerHTML = '';
+            const builtInTitle = document.createElement('div'); builtInTitle.innerHTML = '<h3 style="font-size:12px;margin:8px 0;">📚 آماده</h3>'; content.appendChild(builtInTitle);
+            builtInTactics.forEach(t => { const div = document.createElement('div'); div.className = 'item-card'; div.innerHTML = `<div class="item-title">${t.name}</div><div class="item-meta">${t.desc}</div>`; div.onclick = () => applyTactic(t); content.appendChild(div); });
+            if (userTactics.length > 0) {
+                const userTitle = document.createElement('div'); userTitle.innerHTML = '<h3 style="font-size:12px;margin:10px 0 6px;">👤 تاکتیک‌های من</h3>'; content.appendChild(userTitle);
+                userTactics.forEach(t => { const div = document.createElement('div'); div.className = 'item-card'; div.innerHTML = `<div class="item-title">${t.name}</div><div class="item-meta">${t.desc||'تاکتیک شخصی'}</div>`; div.onclick = () => applyTactic(t); content.appendChild(div); });
+            }
+            document.getElementById('tacticsModal').classList.add('show');
+        }
+        function applyTactic(t) { pieces = JSON.parse(JSON.stringify(t.pieces)); paths = JSON.parse(JSON.stringify(t.paths)); renderPieces(); drawPaths(); closeModal('tacticsModal'); document.getElementById('hintText').textContent = 'تاکتیک اعمال شد! ▶️ پلی رو بزن'; saveAllData(); }
+        function addNewTactic() { const name = prompt('اسم تاکتیک:'); if (!name) return; const desc = prompt('توضیح (اختیاری):') || ''; userTactics.push({ name:'👤 ' + name, desc, pieces: JSON.parse(JSON.stringify(pieces)), paths: JSON.parse(JSON.stringify(paths)) }); saveAllData(); closeModal('tacticsModal'); alert('✅ ذخیره شد!'); }
+        function drawPaths() { Array.from(pathSvg.children).forEach(c => { if (c.tagName !== 'defs') c.remove(); }); Object.keys(paths).forEach(pid => { const path = paths[pid]; if (!path || path.length < 2) return; const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline'); polyline.setAttribute('fill', 'none'); polyline.setAttribute('stroke', '#f1c40f'); polyline.setAttribute('stroke-width', '3'); polyline.setAttribute('stroke-dasharray', '5,5'); polyline.setAttribute('points', path.map(p => p.x + ',' + p.y).join(' ')); pathSvg.appendChild(polyline); }); }
+
+        let currentDemo = null, demoPlaying = false, demoSpeed = 1, currentStepIndex = 0;
+        function openDemo(demoId) {
+            currentDemo = demos[demoId]; if (!currentDemo) return;
+            document.getElementById('demoTitle').textContent = currentDemo.title;
+            document.getElementById('demoDesc').textContent = currentDemo.desc;
+            const container = document.getElementById('demoPieces'); container.innerHTML = '';
+            currentDemo.pieces.forEach(p => { const el = document.createElement('div'); el.className = 'piece ' + p.team; el.style.left = p.x + '%'; el.style.top = p.y + '%'; el.style.transform = 'translate(-50%, -50%)'; el.style.position = 'absolute'; el.textContent = p.label; el.dataset.id = p.id; el.style.transition = 'left 0.05s linear, top 0.05s linear'; container.appendChild(el); });
+            const ball = document.createElement('div'); ball.className = 'ball'; ball.id = 'demoBall';
+            ball.style.cssText = 'position:absolute;width:4%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 30%,white,#ddd);box-shadow:0 2px 6px rgba(0,0,0,0.5);border:1px solid #888;z-index:15;transition:left 0.05s linear,top 0.05s linear;';
+            if (currentDemo.ballStart) { ball.style.left = currentDemo.ballStart.x + '%'; ball.style.top = currentDemo.ballStart.y + '%'; }
+            container.appendChild(ball);
+            const stepsEl = document.getElementById('demoSteps'); stepsEl.innerHTML = '';
+            currentDemo.steps.forEach((s, i) => { const div = document.createElement('div'); div.className = 'demo-step'; div.id = 'demoStep' + i; div.textContent = (i + 1) + '. ' + s.text; stepsEl.appendChild(div); });
+            currentStepIndex = 0; document.getElementById('demoModal').classList.add('show');
+        }
+        function playDemo() { if (demoPlaying) return; demoPlaying = true; currentStepIndex = 0; runDemoStep(); }
+        function runDemoStep() {
+            if (!demoPlaying || currentStepIndex >= currentDemo.steps.length) { demoPlaying = false; return; }
+            const step = currentDemo.steps[currentStepIndex];
+            document.querySelectorAll('.demo-step').forEach(el => el.classList.remove('active'));
+            const stepEl = document.getElementById('demoStep' + currentStepIndex); if (stepEl) stepEl.classList.add('active');
+            const duration = 1500 / demoSpeed; const container = document.getElementById('demoPieces'); const ball = document.getElementById('demoBall');
+            let ballDone = true, pieceDone = true;
+            if (step.ballPath && step.ballPath.length > 1) {
+                ballDone = false; const bs = performance.now();
+                const fx = step.ballPath[0].x, fy = step.ballPath[0].y, tx = step.ballPath[step.ballPath.length-1].x, ty = step.ballPath[step.ballPath.length-1].y;
+                function bs2(now) { const t = Math.min((now-bs)/duration,1); ball.style.left = ((fx+(tx-fx)*t)/400*100)+'%'; ball.style.top = ((fy+(ty-fy)*t)/600*100)+'%'; if (t<1) requestAnimationFrame(bs2); else ballDone=true; }
+                requestAnimationFrame(bs2);
+            }
+            if (step.piecePath && step.piecePts && step.piecePts.length > 1) {
+                pieceDone = false; const ps = performance.now(); const pe = container.querySelector(`.piece[data-id="${step.piecePath}"]`);
+                if (pe) { const fx=step.piecePts[0].x, fy=step.piecePts[0].y, tx=step.piecePts[step.piecePts.length-1].x, ty=step.piecePts[step.piecePts.length-1].y;
+                    function ps2(now) { const t=Math.min((now-ps)/duration,1); pe.style.left=((fx+(tx-fx)*t)/400*100)+'%'; pe.style.top=((fy+(ty-fy)*t)/600*100)+'%'; if(t<1) requestAnimationFrame(ps2); else pieceDone=true; }
+                    requestAnimationFrame(ps2);
+                } else pieceDone = true;
+            }
+            function checkDone() { if (ballDone && pieceDone) { currentStepIndex++; setTimeout(() => { if (demoPlaying) runDemoStep(); }, 500/demoSpeed); } else requestAnimationFrame(checkDone); }
+            requestAnimationFrame(checkDone);
+        }
+        function resetDemo() { demoPlaying = false; currentStepIndex = 0; document.querySelectorAll('.demo-step').forEach(el => el.classList.remove('active')); const c = document.getElementById('demoPieces'); if (currentDemo) { currentDemo.pieces.forEach(p => { const el = c.querySelector(`.piece[data-id="${p.id}"]`); if (el) { el.style.left = p.x + '%'; el.style.top = p.y + '%'; } }); const b = document.getElementById('demoBall'); if (b && currentDemo.ballStart) { b.style.left = currentDemo.ballStart.x + '%'; b.style.top = currentDemo.ballStart.y + '%'; } } }
+        function toggleDemoSpeed() { demoSpeed = demoSpeed === 1 ? 2 : (demoSpeed === 2 ? 0.5 : 1); document.getElementById('speedBtn').textContent = '⚡ ' + demoSpeed + 'x'; }
+        function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+        function toggleTheme() { document.body.classList.toggle('dark'); let btn = document.querySelector('.theme-btn'); btn.textContent = document.body.classList.contains('dark') ? '☀️' : '🌙'; localStorage.setItem('darkMode', document.body.classList.contains('dark')); }
+        if (localStorage.getItem('darkMode') === 'true') { document.body.classList.add('dark'); document.querySelector('.theme-btn').textContent = '☀️'; }
+
+        function saveAll() { saveAllData(); alert('✅ ذخیره شد!'); }
+        function resetPositions() { pieces = JSON.parse(JSON.stringify(defaultPositions)); paths = {}; renderPieces(); Array.from(pathSvg.children).forEach(c => { if (c.tagName !== 'defs') c.remove(); }); saveAllData(); }
+        function newBoard() {
+            if (!confirm('🆕 تخته جدید؟ همه چیز پاک میشه — خطوط، مهره‌ها، مسیرها، حرارتی')) return;
+            pieces = JSON.parse(JSON.stringify(defaultPositions));
+            paths = {};
+            heatmapDots = [];
+            heatmapVisible = false;
+            document.getElementById('heatmapLayer').style.display = 'none';
+            renderPieces();
+            Array.from(drawSvg.children).forEach(c => { if (c.tagName !== 'defs') c.remove(); });
+            Array.from(pathSvg.children).forEach(c => { if (c.tagName !== 'defs') c.remove(); });
+            renderHeatmap();
+            saveAllData();
+            document.getElementById('hintText').textContent = '🆕 تخته جدید — آماده!';
+            setTimeout(() => { document.getElementById('hintText').textContent = 'مهره‌ها رو بکش و جابه‌جا کن'; }, 2000);
+        }
+        function init() {
+            pieces = loadData('tacticPieces', JSON.parse(JSON.stringify(defaultPositions)));
+            paths = loadData('tacticPaths', {});
+            renderPieces(); if (Object.keys(paths).length > 0) drawPaths();
+            renderExercises(); renderPlayers(); renderStaff(); renderPsych(); renderCalendar(); renderFilms(); renderGoals(); renderNotes(); renderReminders(); renderGym();
+            document.getElementById('statPlayers').textContent = players.length;
+            document.getElementById('statTactics').textContent = builtInTactics.length + userTactics.length;
+            document.getElementById('statExercises').textContent = builtInExercises.length + userExercises.length;
+            document.getElementById('statVideos').textContent = films.length;
+            heatmapVisible = heatmapDots.length > 0;
+            document.getElementById('heatmapLayer').style.display = heatmapVisible ? 'block' : 'none';
+            renderHeatmap();
+        }
+        const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+        ['fff','f1c40f','e74c3c','3498db','2ecc71'].forEach(c => {
+            const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+            marker.setAttribute('id', 'arrow-' + c); marker.setAttribute('markerWidth', '10'); marker.setAttribute('markerHeight', '10'); marker.setAttribute('refX', '9'); marker.setAttribute('refY', '3'); marker.setAttribute('orient', 'auto');
+            const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon'); poly.setAttribute('points', '0 0, 10 3, 0 6'); poly.setAttribute('fill', '#' + c); marker.appendChild(poly); defs.appendChild(marker);
+        });
+        drawSvg.appendChild(defs);
+        init();
+    </script>
+</body>
+</html>
